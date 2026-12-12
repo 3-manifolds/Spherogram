@@ -587,14 +587,15 @@ class OrthogonalLinkDiagram(list):
                 if a.is_under_crossing():
                     undercrossings[a] = i
 
-        crossings = []    # (under arrow, over arrow)
+        crossings = {}    # (under arrow, over arrow)
         for i, arrow in enumerate(arrows):
             for a in arrow[1:-1]:
                 if a.is_over_crossing():
-                    crossings.append(
-                        (undercrossings[a.other()], i, False, a.crossing.label))
+                    crossings[a.crossing] = (undercrossings[a.other()], i,
+                                             False, a.crossing.label)
 
-        return arrows, crossings
+        # Keep the crossing order used by PD_code().
+        return arrows, [crossings[c] for c in self.link.crossings]
 
     def plink_data(self):
         """

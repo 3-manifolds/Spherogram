@@ -1389,7 +1389,8 @@ class Tangle:
             boundary = (len([cs for cs in boundaries if cs.strand_index < T.boundary[0]]),
                         len([cs for cs in boundaries if cs.strand_index >= T.boundary[0]]))
             entry_points = [cs.opposite() for cs in boundaries]
-            start_orientations = [(cs.crossing, 1) for cs in entry_points]
+            # Start once per open component, at its outgoing end.
+            start_orientations = [cs for cs in entry_points if cs.strand_index == 1]
 
             for cs in boundaries:
                 boundary_index.setdefault(i, []).append(cs.strand_index)
