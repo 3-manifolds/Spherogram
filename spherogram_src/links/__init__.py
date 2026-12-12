@@ -8,6 +8,7 @@ from .random_links import random_link
 from . import bands
 
 Link.view = orthogonal.orthogonal_draw
+Tangle.view = orthogonal.orthogonal_draw
 
 
 def pdf_docs():

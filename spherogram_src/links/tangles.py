@@ -1291,11 +1291,16 @@ class Tangle:
 
         >>> len(Tangle((2,0),[],[0,0]).faces())
         2
+        >>> len((CupTangle() | CupTangle()).faces())
+        3
         >>> len(IdentityBraid(2).faces())
         3
         >>> len(BraidTangle([1,2,1]).faces())
         7
         """
+        m, n = self.boundary
+        clockwise = list(reversed(range(m))) + list(range(m, m + n))
+        successor = dict(zip(clockwise, clockwise[1:] + clockwise[:1]))
         corners = OrderedSet([CrossingStrand(c, i)
                               for c in self.crossings + self.boundary_strands for i in range(c._adjacent_len)])
         faces = []
@@ -1307,21 +1312,7 @@ class Tangle:
                 # Next two lines equiv to: next = next.next_corner()
                 c, e = next.crossing, next.strand_index
                 if isinstance(c, Tangle):
-                    if e == 0:
-                        if c.boundary[1] and c.boundary[0]:
-                            next = CrossingStrand(*c.adjacent[c.boundary[0]])
-                        else:
-                            next = CrossingStrand(*c.adjacent[c.boundary[0]-1])
-                    elif e < c.boundary[0]:
-                        next = CrossingStrand(*c.adjacent[e-1])
-                    elif e < c.boundary[0] + c.boundary[1] - 1:
-                        next = CrossingStrand(*c.adjacent[e+1])
-                    else:
-                        assert e == c.boundary[0] + c.boundary[1] - 1 
-                        if c.boundary[0]:
-                            next = CrossingStrand(*c.adjacent[c.boundary[0]-1])
-                        else:
-                            next = CrossingStrand(*c.adjacent[c.boundary[0]])
+                    next = CrossingStrand(*c.adjacent[successor[e]])
                 else:
                     next = next.next_corner()
 
