@@ -22,7 +22,8 @@ the associated network N(P) has A_V empty and A_F has no self-loops.
 """
 import networkx
 import random
-from .links import Strand
+from .links import Strand, CrossingStrand
+from .tangles import Tangle
 from ..graphs import Digraph
 from ..presentations import CyclicList
 from collections import namedtuple, Counter
@@ -379,12 +380,12 @@ class Face(CyclicList):
     def source_capacity(self):
         if self.exterior:
             return 0
-        return max(4 - len(self), 0)
+        return max(4 - sum(self.turns), 0)
 
     def sink_capacity(self):
         if self.exterior:
             return len(self) + 4
-        return max(len(self) - 4, 0)
+        return max(sum(self.turns) - 4, 0)
 
     def iterate_from(self, edge):
         i = self.index(edge)
@@ -456,6 +457,9 @@ class OrthogonalLinkDiagram(list):
         list.__init__(self, [Face(link, F) for F in link.faces()])
         F = max(self, key=len)
         F.exterior = True
+        self.layout()
+
+    def layout(self):
         self.face_network = self.flow_networkx()
         self.bend()
         self.orient_edges()
@@ -520,23 +524,26 @@ class OrthogonalLinkDiagram(list):
         """
         self.link.link_components = [component[0].component()
                                      for component in self.link.link_components]
+        self.collect_strands(self.link.link_components)
+
+    def collect_strands(self, components):
         self.strand_CEP_to_component = stc = {}
         self.strand_CEPs = []
-        for n, component in enumerate(self.link.link_components):
+        for n, component in enumerate(components):
             for ce in component:
                 if isinstance(ce.crossing, Strand):
                     stc[ce] = n
                     self.strand_CEPs.append(ce)
 
-    def orient_edges(self):
+    def orient_edges(self, start=0, edge=None, direction="right"):
         """
         For each edge in a face, assign it one of four possible orientations:
         "left", "right", "up", "down".
         """
-        orientations = {self[0][0]: 'right'}
+        orientations = {edge or self[0][0]: direction}
         G = self.face_network.to_undirected()
         G.remove_node('s'), G.remove_node('t')
-        for i in networkx.dfs_preorder_nodes(G, 0):
+        for i in networkx.dfs_preorder_nodes(G, start):
             F = self[i]
             for edge in F:
                 if edge in orientations:
@@ -551,11 +558,14 @@ class OrthogonalLinkDiagram(list):
         assert len(orientations) == sum(len(F) for F in self)
         self.orientations = orientations
 
-    def orthogonal_rep(self):
+    def grid_edges(self):
         orientations = self.orientations
         spec = [[(e.crossing, e.opposite().crossing)
                  for e in self.edges if orientations[e] == dir] for dir in ['right', 'up']]
-        return OrthogonalRep(*spec)
+        return spec
+
+    def orthogonal_rep(self):
+        return OrthogonalRep(*self.grid_edges())
 
     def orthogonal_spec(self):
         orientations = self.orientations
@@ -565,6 +575,8 @@ class OrthogonalLinkDiagram(list):
         arrows = []
         for s in self.strand_CEPs:
             arrow = [s, s.next()]
+            if isinstance(arrow[-1].crossing, Tangle):
+                continue
             while not isinstance(arrow[-1].crossing, Strand):
                 arrow.append(arrow[-1].next())
             arrows.append(arrow)
@@ -575,14 +587,15 @@ class OrthogonalLinkDiagram(list):
                 if a.is_under_crossing():
                     undercrossings[a] = i
 
-        crossings = []    # (under arrow, over arrow)
+        crossings = {}    # (under arrow, over arrow)
         for i, arrow in enumerate(arrows):
             for a in arrow[1:-1]:
                 if a.is_over_crossing():
-                    crossings.append(
-                        (undercrossings[a.other()], i, False, a.crossing.label))
+                    crossings[a.crossing] = (undercrossings[a.other()], i,
+                                             False, a.crossing.label)
 
-        return arrows, crossings
+        # Keep the crossing order used by PD_code().
+        return arrows, [crossings[c] for c in self.link.crossings]
 
     def plink_data(self):
         """
@@ -595,12 +608,16 @@ class OrthogonalLinkDiagram(list):
         x_max = max(a for a, b in emb.values())
         y_max = max(b for a, b in emb.values())
 
+        is_tangle = isinstance(self.link, Tangle)
+        if is_tangle:
+            self.frame = (10, 10, 10 * (x_max + 1), 10 * (y_max + 1))
+
         # We rotate things so the long direction is horizontal.  The
         # Plink canvas coordinate system forces us to flip things to
         # preserve crossing type.
         vertex_positions = []
         for v in self.strand_CEPs:
-            if x_max >= y_max:
+            if is_tangle or x_max >= y_max:
                 a, b = emb[v.crossing]
                 b = y_max - b
             else:
@@ -613,6 +630,73 @@ class OrthogonalLinkDiagram(list):
 
         return vertex_positions, arrows, crossings
 
+
+class OrthogonalTangleDiagram(OrthogonalLinkDiagram):
+    """
+    Lay out a tangle inside a rectangle with fixed boundary turns.
+
+    >>> from .tangles import BraidTangle
+    >>> T = BraidTangle([1, -2, 1]).reshape((4, 2))
+    >>> D = OrthogonalTangleDiagram(T)
+    >>> vertices, arrows, crossings = D.plink_data()
+    >>> len(crossings), len(vertices) - len(arrows)
+    (3, 3)
+    >>> positions = {v.crossing: p for v, p in zip(D.strand_CEPs, vertices)}
+    >>> ends = [positions[s] for s in D.link.boundary_strands]
+    >>> left, top, right, bottom = D.frame
+    >>> [y for x, y in ends] == [bottom] * 4 + [top] * 2
+    True
+    >>> ends == sorted(ends[:4]) + sorted(ends[4:])
+    True
+    """
+
+    def __init__(self, tangle):
+        self.link = T = tangle.copy()
+        m, n = T.boundary
+        # In clockwise order, the frame passes two corners after the
+        # leftmost bottom endpoint and two after the rightmost top one.
+        # With only one occupied side both trips follow the same endpoint.
+        left = 0 if m else n - 1
+        right = m + n - 1 if n else 0
+        corners = Counter([left, right])
+        for region in T.faces():
+            # Keep only actual tangle edges in the flow network. Contract
+            # each trip along the frame into the turn at its first endpoint.
+            face = Face(T, [e for e in region if e.crossing is not T
+                            and e.opposite().crossing is not T])
+            for i, e in enumerate(face):
+                if isinstance(e.crossing, Strand):
+                    j = e.rotate().opposite().strand_index
+                    face.turns[i] = 2 + 2 * corners[j]
+            self.append(face)
+        self.layout()
+
+    def orient_edges(self):
+        # The edge at the first endpoint points into the rectangle.
+        s, i = self.link.adjacent[0]
+        edge = CrossingStrand(s, 1 - i)
+        start = next(i for i, face in enumerate(self) if edge in face)
+        super().orient_edges(start, edge, 'up' if self.link.boundary[0] else 'down')
+
+    def grid_edges(self):
+        horizontal, vertical = super().grid_edges()
+        m, n = self.link.boundary
+        endpoints = self.link.boundary_strands
+        bottom = [object(), *endpoints[:m], object()]
+        top = [object(), *endpoints[m:], object()]
+        for row in (bottom, top):
+            horizontal.extend(zip(row, row[1:]))
+        vertical.extend([(bottom[0], top[0]), (bottom[-1], top[-1])])
+        return horizontal, vertical
+
+    def repair_components(self):
+        # Open components start at the tangle itself. Walk from the
+        # adjacent strand instead to include the newly inserted bends.
+        starts = (c[1] if c[0].crossing is self.link else c[0]
+                  for c in self.link.components)
+        self.collect_strands(start.component() for start in starts)
+
+
 # ---------------------------------------------------
 #
 #  Opening in plink.
@@ -622,8 +706,11 @@ class OrthogonalLinkDiagram(list):
 
 def orthogonal_draw(self, viewer=None, show_crossing_labels=False):
     """
-    Opens a Plink link viewer window displaying the current link.
-    The strands of the links are unions of edges in the standard
+    Opens a PLink viewer for this link or tangle and returns the viewer.
+    Tangle endpoints attach to horizontal lines at the bottom and top,
+    numbered from left to right on each line.
+
+    The strands are unions of edges in the standard
     integer grid, following the work of `Tamassia
     <https://dx.doi.org/10.1137/0216030>`_ and `Bridgeman
     et. al. <ftp://ftp.cs.brown.edu/pub/techreports/99/cs99-04.pdf>`_
@@ -633,8 +720,16 @@ def orthogonal_draw(self, viewer=None, show_crossing_labels=False):
         return
     if viewer is None:
         viewer = plink.LinkDisplay(show_crossing_labels=show_crossing_labels)
-    diagram = OrthogonalLinkDiagram(self)
+    if isinstance(self, Tangle) and any(self.boundary):
+        diagram = OrthogonalTangleDiagram(self)
+    else:
+        link = self.link() if isinstance(self, Tangle) else self
+        if not link.crossings:
+            return viewer
+        diagram = OrthogonalLinkDiagram(link)
     viewer.unpickle(*diagram.plink_data())
+    if isinstance(diagram, OrthogonalTangleDiagram) and hasattr(viewer, 'draw_boundary'):
+        viewer.draw_boundary(*diagram.frame)
     try:
         viewer.zoom_to_fit()
     except AttributeError:  # Have been passed just a LinkManager which has no Tk canvas
