@@ -540,7 +540,9 @@ class OrthogonalLinkDiagram(list):
         For each edge in a face, assign it one of four possible orientations:
         "left", "right", "up", "down".
         """
-        orientations = {edge or self[0][0]: direction}
+        if edge is None:  
+            edge = self[0][0]
+        orientations = {edge: direction}
         G = self.face_network.to_undirected()
         G.remove_node('s'), G.remove_node('t')
         for i in networkx.dfs_preorder_nodes(G, start):
