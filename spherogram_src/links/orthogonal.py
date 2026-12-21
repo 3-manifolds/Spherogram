@@ -535,7 +535,7 @@ class OrthogonalLinkDiagram(list):
                     stc[ce] = n
                     self.strand_CEPs.append(ce)
 
-    def orient_edges(self, start=0, edge=None, direction="right"):
+    def orient_edges(self, *, start=0, edge=None, direction='right'):
         """
         For each edge in a face, assign it one of four possible orientations:
         "left", "right", "up", "down".
