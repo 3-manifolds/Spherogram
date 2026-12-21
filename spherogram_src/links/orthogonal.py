@@ -676,7 +676,8 @@ class OrthogonalTangleDiagram(OrthogonalLinkDiagram):
         s, i = self.link.adjacent[0]
         edge = CrossingStrand(s, 1 - i)
         start = next(i for i, face in enumerate(self) if edge in face)
-        super().orient_edges(start, edge, 'up' if self.link.boundary[0] else 'down')
+        super().orient_edges(start=start, edge=edge,
+                             direction='up' if self.link.boundary[0] else 'down')
 
     def grid_edges(self):
         horizontal, vertical = super().grid_edges()
