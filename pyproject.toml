@@ -3,12 +3,12 @@ requires = ["setuptools", "wheel", "cython"]
 build-backend = "setuptools.build_meta"
 
 [tool.cibuildwheel]
-build = "cp38* cp39* cp310* cp311* cp312* cp313* cp314*"
-skip = "*musllinux* cp313t* cp314t*"
+build = "cp39* cp310* cp311* cp312* cp313* cp314* cp315*"
+skip = "*musllinux* cp313t* cp314t* cp315t*"
 test-command = "python -m spherogram.test"
 
 [tool.cibuildwheel.macos]
-archs = "x86_64 arm64 universal2"
+archs = "auto universal2"
 
 [tool.cibuildwheel.linux]
 archs = "native"
