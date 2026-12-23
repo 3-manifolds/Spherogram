@@ -785,9 +785,21 @@ class Tangle:
         2.  Each component is oriented by finding its minimal label,
             looking at the labels of its two neighbors, and then
             orienting the component towards the smaller of those two.
+            If the minimal label m is on the boundary of the tangle, the
+            component is oriented away from m when its neighbor is m + 1,
+            and towards m otherwise.
 
         This is designed so that a PLink-generated PD_code results in a
-        link with the same component order and orientation.
+        link with the same component order and orientation, and so that
+        a tangle cut out of such a PD code (with labels consecutive along
+        each component) inherits the orientation of the link.
+
+        Two crossings cut out of Link('4_1').PD_code(); the arc 7 -> 0
+        enters at 7 and exits at 0, as in the knot:
+
+        >>> T = Tangle(3, [[7, 4, 0, 5], [5, 3, 6, 2]], [7, 4, 0, 2, 6, 3])
+        >>> T.boundary_signs
+        [-1, -1, 1, -1, 1, 1]
         """
         starts = []
         while labels:
@@ -798,14 +810,20 @@ class Tangle:
                 next_label = m
                 starts.append(entry_dict[m])
             elif len(gluings[m]) == 1:
-                # entrance strand of the tangle
+                # m is a boundary strand of the tangle
                 [(c, index)] = gluings[m]
 
                 j = (index + 2) % 4
                 next_label = code[c][j]
                 direction = (c, j)
 
-                starts.append(direction)
+                if next_label == m + 1:
+                    # m is an entrance strand
+                    starts.append(direction)
+                else:
+                    # The labels wrap around within this arc, so m is
+                    # an exit strand
+                    starts.append((c, index))
             else:
                 (c1, index1), (c2, index2) = gluings[m]
                 if c1 == c2:
@@ -1004,7 +1022,7 @@ class Tangle:
 
     def rotate(self, s):
         """
-        Rotate anticlockwise by s*90 degrees. This is only for (2,2) tangles.
+        Rotate clockwise by s*90 degrees. This is only for (2,2) tangles.
 
         Preserves orientation of the tangle.
 
@@ -1273,11 +1291,16 @@ class Tangle:
 
         >>> len(Tangle((2,0),[],[0,0]).faces())
         2
+        >>> len((CupTangle() | CupTangle()).faces())
+        3
         >>> len(IdentityBraid(2).faces())
         3
         >>> len(BraidTangle([1,2,1]).faces())
         7
         """
+        m, n = self.boundary
+        clockwise = list(reversed(range(m))) + list(range(m, m + n))
+        successor = dict(zip(clockwise, clockwise[1:] + clockwise[:1]))
         corners = OrderedSet([CrossingStrand(c, i)
                               for c in self.crossings + self.boundary_strands for i in range(c._adjacent_len)])
         faces = []
@@ -1289,21 +1312,7 @@ class Tangle:
                 # Next two lines equiv to: next = next.next_corner()
                 c, e = next.crossing, next.strand_index
                 if isinstance(c, Tangle):
-                    if e == 0:
-                        if c.boundary[1] and c.boundary[0]:
-                            next = CrossingStrand(*c.adjacent[c.boundary[0]])
-                        else:
-                            next = CrossingStrand(*c.adjacent[c.boundary[0]-1])
-                    elif e < c.boundary[0]:
-                        next = CrossingStrand(*c.adjacent[e-1])
-                    elif e < c.boundary[0] + c.boundary[1] - 1:
-                        next = CrossingStrand(*c.adjacent[e+1])
-                    else:
-                        assert e == c.boundary[0] + c.boundary[1] - 1 
-                        if c.boundary[0]:
-                            next = CrossingStrand(*c.adjacent[c.boundary[0]-1])
-                        else:
-                            next = CrossingStrand(*c.adjacent[c.boundary[0]])
+                    next = CrossingStrand(*c.adjacent[successor[e]])
                 else:
                     next = next.next_corner()
 
@@ -1380,7 +1389,8 @@ class Tangle:
             boundary = (len([cs for cs in boundaries if cs.strand_index < T.boundary[0]]),
                         len([cs for cs in boundaries if cs.strand_index >= T.boundary[0]]))
             entry_points = [cs.opposite() for cs in boundaries]
-            start_orientations = [(cs.crossing, 1) for cs in entry_points]
+            # Start once per open component, at its outgoing end.
+            start_orientations = [cs for cs in entry_points if cs.strand_index == 1]
 
             for cs in boundaries:
                 boundary_index.setdefault(i, []).append(cs.strand_index)
