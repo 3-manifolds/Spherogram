@@ -162,8 +162,8 @@ class DTFatEdge(FatEdge):
         for generating a PD description of the diagram.
         This method returns the edge label.
         """
-        v = self[0]
-        if self.slot(v) % 2 == 0:
+        v = self[1]
+        if self.slots[1] % 2 == 0:
             return v[0]
         else:
             return v[1]
@@ -449,7 +449,7 @@ class DTFatGraph(FatGraph):
         first, second, even_over = vertex
         incoming = [e.PD_index() for e in self(vertex) if e[1] is vertex]
         incoming.sort(key=lambda x: x % 2)
-        return incoming[0] if even_over else incoming[1]
+        return incoming[1] if even_over else incoming[0]
 
     def PD_tuple(self, vertex):
         """
@@ -901,7 +901,7 @@ class DTcodec:
 
         >>> d = DTcodec([(-6,-8,-2,-4)], [0,1,1,0])
         >>> sorted(d.PD_code())
-        [(2, 8, 3, 7), (4, 1, 5, 2), (6, 4, 7, 3), (8, 5, 1, 6)]
+        [(1, 6, 2, 7), (3, 1, 4, 8), (5, 2, 6, 3), (7, 5, 8, 4)]
         """
         G = self.fat_graph
         PD = [G.PD_tuple(v) for v in G.vertices]

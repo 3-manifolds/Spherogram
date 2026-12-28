@@ -1009,23 +1009,23 @@ class Link:
 
         >>> L = Link('L10a90').mirror()
         >>> L.DT_code()
-        [(20, 12, 18, 16), (8, 2, 4, 6, 14, 10)]
+        [(-10, -12, -14, -16), (-2, -20, -4, -18, -8, -6)]
         >>> C0, C1 = L.link_components
         >>> L._build_components([C0[2], C1[0]])
         >>> L.DT_code()
-        [(12, 18, 16, 20), (6, 8, 2, 4, 14, 10)]
+        [(-12, -14, -16, -10), (-8, -20, -2, -18, -6, -4)]
         >>> L._build_components([C0[0], C1[2]])
         >>> L.DT_code()
-        [(18, 10, 16, 14), (2, 4, 6, 12, 20, 8)]
+        [(-20, -10, -12, -14), (-18, -4, -16, -8, -6, -2)]
 
         Here is one where we have to shift:
 
         >>> L._build_components([C0[0], C1[1]])
         >>> L.DT_code()
-        [(18, 10, 16, 14), (2, 4, 6, 12, 20, 8)]
+        [(20, 12, 18, 16), (8, 2, 4, 6, 14, 10)]
         >>> L._build_components([C0[-1], C1[0]])
         >>> L.DT_code()
-        [(20, 12, 18, 16), (8, 2, 4, 6, 14, 10)]
+        [(16, 20, 12, 18), (2, 4, 6, 8, 14, 10)]
         """
         if component_starts is not None:
             # Take all CrossingStrand and CrossingEntryPoint objects
@@ -1473,7 +1473,7 @@ class Link:
 
         >>> L = Link('K8n1')
         >>> L.DT_code(DT_alpha=True, flips=True)
-        'DT[hahCHeAgbdf.11101000]'
+        'DT[hahbdFaGCHE.00010101]'
 
         In the alphabetical form, the first letter determines the
         number C of crossings, the second the number L of link
